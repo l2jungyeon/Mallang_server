@@ -1,0 +1,7 @@
+#!/usr/bin/env bash
+# mnote "<한 줄>" — 공용 파일 변경을 BOARD.md 에 남긴다.   mnote (인자 없음) — 최근 20줄 보기
+BOARD=/home/ubuntu/mallang/BOARD.md
+if [ $# -eq 0 ]; then tail -n 20 "$BOARD"; exit 0; fi
+[ -n "${MALLANG_USER:-}" ] || { echo "MALLANG_USER 가 없어요. 'mallang <이름>' 으로 들어오세요." >&2; exit 2; }
+echo "- $(date '+%m-%d %H:%M') $MALLANG_USER: $*" >> "$BOARD"
+echo "기록함."

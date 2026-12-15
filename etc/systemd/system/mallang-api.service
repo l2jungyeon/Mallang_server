@@ -1,0 +1,18 @@
+[Unit]
+Description=Mallang Brain HTTPS demo API (CDT, speech, Q5) on 127.0.0.1:8100
+After=network-online.target
+Wants=network-online.target
+
+[Service]
+User=ubuntu
+WorkingDirectory=/home/ubuntu/Mallang_brain
+# LLM 설정(게이트웨이 키 등)은 mserve 와 같은 backend/.env. 없으면 건너뜀.
+EnvironmentFile=-/home/ubuntu/Mallang_brain/backend/.env
+# 공개 서버 전용(뒤 파일이 우선): 앱 접근 토큰, 실제 모델 3종.
+EnvironmentFile=/etc/mallang/api.env
+ExecStart=/home/ubuntu/Mallang_brain/backend/.venv/bin/python -m uvicorn backend.app.main:app --host 127.0.0.1 --port 8100 --no-access-log --log-level warning
+Restart=on-failure
+RestartSec=5
+
+[Install]
+WantedBy=multi-user.target

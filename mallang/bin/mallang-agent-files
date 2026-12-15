@@ -1,0 +1,61 @@
+#!/usr/bin/env bash
+# mallang-agent-files <이름> — 사람별 Claude Code·Codex 설정을 만든다 (mallang 이 매번 호출).
+# 규칙 원본은 /home/ubuntu/mallang/START.md 하나. 여기서 각 도구가 자동으로 읽는 위치에 연결한다.
+set -euo pipefail
+TEAM=/home/ubuntu/mallang
+REPO=/home/ubuntu/Mallang_brain
+. "$TEAM/team.conf"
+NAME="$1"
+P="$TEAM/people/$NAME"
+mkdir -p "$P/claude" "$P/codex" "$P/gh" "$P/notes"
+
+ME_BLOCK="## 지금 이 세션의 사용자
+- 이름: ${FULLNAME[$NAME]} (MALLANG_USER=$NAME), 파트: ${ROLE[$NAME]}, 개발 서버 포트: ${PORT[$NAME]}
+- 작업 폴더: /home/ubuntu/work/$NAME/Mallang_brain (= $REPO 와 같은 폴더, 4명 공용, git 브랜치 없음)
+- 사용자가 '말랑뇌서버가이드 읽어'(또는 비슷한 말)라고 하거나 세션의 첫 요청이면 $TEAM/START.md 의 '0. 온보딩' 절차를 진행한다."
+
+# --- Claude Code: 사용자 메모리($CLAUDE_CONFIG_DIR/CLAUDE.md)에서 규칙 파일을 import ---
+cat > "$P/claude/CLAUDE.md" <<EOF
+@$TEAM/START.md
+@$REPO/AGENTS.md
+
+$ME_BLOCK
+EOF
+
+# 다른 사람 로그인 정보·원본 데이터는 읽기/쓰기 금지 (Read·Edit 도구 차원에서 막음)
+others=""
+for n in "${!PORT[@]}"; do [ "$n" = "$NAME" ] && continue
+  others+="\"Read(/$TEAM/people/$n/**)\", \"Edit(/$TEAM/people/$n/**)\", "; done
+if [ ! -e "$P/claude/settings.json" ]; then
+  cat > "$P/claude/settings.json" <<EOF
+{
+  "permissions": {
+    "allow": ["Bash(mlock:*)", "Bash(mnote:*)", "Bash(msnap list:*)", "Bash(msnap diff:*)", "Bash(msnap show:*)",
+              "Bash(git status:*)", "Bash(git diff:*)", "Bash(git log:*)"],
+    "deny": [${others}"Read(//home/ubuntu/data/**)", "Edit(//home/ubuntu/data/**)",
+             "Bash(git checkout:*)", "Bash(git reset:*)", "Bash(git stash:*)", "Bash(git clean:*)",
+             "Bash(git restore:*)", "Bash(git switch:*)", "Bash(git pull:*)"]
+  }
+}
+EOF
+fi
+
+# --- Codex: $CODEX_HOME/AGENTS.md (전역 지침, import 가 없으므로 내용을 합쳐서 만든다) ---
+{ cat "$TEAM/START.md"; echo; echo "$ME_BLOCK"; } > "$P/codex/AGENTS.md"
+if [ ! -e "$P/codex/config.toml" ]; then
+  cat > "$P/codex/config.toml" <<EOF
+approval_policy = "on-request"
+sandbox_mode = "workspace-write"
+
+[sandbox_workspace_write]
+# 저장소 밖에서 쓰기가 필요한 곳: 잠금·기록, 내 모델 폴더, 내 메모
+writable_roots = ["$TEAM/locks", "$TEAM/BOARD.md", "/home/ubuntu/models/${ROLE[$NAME]}", "$P/notes"]
+network_access = false
+
+[projects."$REPO"]
+trust_level = "trusted"
+
+[projects."/home/ubuntu/work/$NAME/Mallang_brain"]
+trust_level = "trusted"
+EOF
+fi

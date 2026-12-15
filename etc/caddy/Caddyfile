@@ -1,0 +1,24 @@
+# 말랑뇌 HTTPS 공개 주소 (12_HTTPS_SERVER.md). 인증서는 Caddy가 Let's Encrypt에서 자동 발급·갱신.
+# /api/v1/* 만 시연용 백엔드(mallang-api, 127.0.0.1:8100)로 넘기고 나머지는 시연용 웹 파일(백엔드 /docs 등은 안 열림).
+# 요청 본문은 로그에 남기지 않는다(access log 끔).
+mallang-brain.duckdns.org, api.mallang-brain.app, mallang-brain.app {
+	request_body {
+		max_size 15MB
+	}
+	@api path /api/v1/*
+	handle @api {
+		reverse_proxy 127.0.0.1:8100
+	}
+	# 시연용 모바일 웹(Flutter 웹 빌드, 12_HTTPS_SERVER.md 8장). tool/web/deploy_demo_web.sh 가 /var/www/mallang-web 을 바꿔 끼운다.
+	# /docs·/openapi.json 등 API 밖 경로는 백엔드로 가지 않고 웹 첫 화면(index.html)이 나온다.
+	handle {
+		root * /var/www/mallang-web
+		# 시스템 MIME 이 .otf 를 문서 형식으로 알아 압축이 안 되므로 글꼴로 표시한다.
+		@font path *.otf
+		header @font Content-Type font/otf
+		encode zstd gzip
+		header Cache-Control "no-cache"
+		try_files {path} /index.html
+		file_server
+	}
+}

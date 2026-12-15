@@ -1,0 +1,42 @@
+#!/usr/bin/env bash
+# mallang <이름>  — 내 작업 공간(tmux 세션)을 연다. 이미 열려 있으면 그 세션으로 들어간다.
+# mallang list    — 지금 열려 있는 팀원 세션 목록
+set -euo pipefail
+TEAM=/home/ubuntu/mallang
+REPO=/home/ubuntu/Mallang_brain
+. "$TEAM/team.conf"
+
+usage() {
+  echo "사용법: mallang <이름>    (이름: ${!PORT[*]})"
+  echo "        mallang list      (열려 있는 세션 보기)"
+  exit 1
+}
+
+[ $# -ge 1 ] || usage
+if [ "$1" = "list" ]; then
+  tmux ls 2>/dev/null | grep '^m-' || echo "열린 세션 없음"
+  exit 0
+fi
+
+NAME="$1"
+[ -n "${PORT[$NAME]:-}" ] || { echo "모르는 이름: $NAME"; usage; }
+
+HOMEDIR="$TEAM/people/$NAME"
+mkdir -p "$HOMEDIR/claude" "$HOMEDIR/codex" "$HOMEDIR/gh" "$HOMEDIR/notes"
+
+# 사람별 에이전트 규칙 파일을 매번 최신 규칙으로 다시 만든다.
+"$TEAM/bin/mallang-agent-files" "$NAME"
+
+SESSION="m-$NAME"
+if ! tmux has-session -t "$SESSION" 2>/dev/null; then
+  envargs=()
+  while IFS= read -r kv; do envargs+=(-e "$kv"); done < <("$TEAM/bin/mallang-env" "$NAME")
+  env -u TMUX tmux new-session -d -s "$SESSION" -c "/home/ubuntu/work/$NAME/Mallang_brain" "${envargs[@]}"
+  tmux send-keys -t "$SESSION" "clear; mallang-banner" C-m
+fi
+
+if [ -n "${TMUX:-}" ]; then
+  tmux switch-client -t "$SESSION"
+else
+  exec tmux attach -t "$SESSION"
+fi

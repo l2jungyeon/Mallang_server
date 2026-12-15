@@ -1,0 +1,10 @@
+#!/usr/bin/env bash
+# 현재 폴더(또는 인자 경로)가 /home/ubuntu/work/<이름>/... 이면 <이름>을 출력. 아니면 아무것도 출력하지 않고 exit 1.
+p=$(cd "${1:-.}" 2>/dev/null && pwd -P) || exit 1
+case "$p" in
+  /home/ubuntu/work/*/*|/home/ubuntu/work/*)
+    n=${p#/home/ubuntu/work/}; n=${n%%/*}
+    . /home/ubuntu/mallang/team.conf
+    [ -n "${PORT[$n]:-}" ] && { echo "$n"; exit 0; } ;;
+esac
+exit 1

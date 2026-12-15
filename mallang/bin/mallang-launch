@@ -1,0 +1,33 @@
+#!/usr/bin/env bash
+# claude / codex 래퍼 본체. /home/ubuntu/mallang/bin/{claude,codex} 가 이 파일을 가리킨다.
+# 사람별 로그인·규칙이 붙은 상태로 진짜 claude/codex 를 실행한다.
+TEAM=/home/ubuntu/mallang
+REPO=/home/ubuntu/Mallang_brain
+TOOL=$(basename "$0")
+REAL=$(type -ap "$TOOL" | grep -v "^$TEAM/bin/" | head -1)
+[ -n "$REAL" ] || { echo "$TOOL 이 설치돼 있지 않아요." >&2; exit 1; }
+
+# 이미 사람이 정해졌거나(대화형이 아니거나) 에이전트 내부 호출이면 그대로 실행
+if [ -n "${MALLANG_USER:-}" ] || [ ! -t 0 ] || [ ! -t 1 ]; then exec "$REAL" "$@"; fi
+
+NAME=$("$TEAM/bin/mallang-cwd-name") || NAME=$("$TEAM/bin/mallang-who") || exit 1
+while IFS= read -r kv; do export "$kv"; done < <("$TEAM/bin/mallang-env" "$NAME")
+"$TEAM/bin/mallang-agent-files" "$NAME"
+MYREPO=/home/ubuntu/work/$NAME/Mallang_brain   # ~/Mallang_brain 과 같은 폴더(bind mount), 경로로 사람을 구분
+case "$(pwd -P)" in "$MYREPO"|"$MYREPO"/*) ;; *) cd "$MYREPO" ;; esac
+
+if [ $# -eq 0 ]; then  # 처음이면 로그인부터
+  if [ "$TOOL" = claude ] && ! "$REAL" auth status >/dev/null 2>&1; then
+    echo "→ Claude 로그인이 필요해요. 나오는 주소를 내 PC 브라우저에서 열고, 받은 코드를 여기에 붙여넣으세요."
+    "$REAL" auth login || exit 1
+  fi
+  if [ "$TOOL" = codex ] && ! "$REAL" login status >/dev/null 2>&1; then
+    echo "→ Codex 로그인이 필요해요. 나오는 주소를 내 PC 브라우저에서 열고 화면의 코드를 입력하세요."
+    "$REAL" login --device-auth || exit 1
+  fi
+fi
+
+. "$TEAM/team.conf"
+echo "→ ${FULLNAME[$NAME]}($NAME) · 파트 $MALLANG_ROLE · 포트 $MALLANG_PORT · 폴더 $PWD"
+echo "→ 첫 메시지로 '말랑뇌서버가이드 읽어' 라고 입력하세요."
+exec "$REAL" "$@"

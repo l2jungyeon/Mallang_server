@@ -1,0 +1,40 @@
+#!/usr/bin/env bash
+# msnap — ~/Mallang_brain 전체를 숨은 스냅샷으로 저장한다. 현재 브랜치·커밋·stage 는 건드리지 않는다.
+#   msnap save             지금 상태 저장 (cron 이 10분마다 실행)
+#   msnap list [N]         최근 스냅샷 N개 (기본 20)
+#   msnap diff <id> [경로]  그 스냅샷과 지금 파일 비교
+#   msnap show <id> <경로>  그 시점 파일 내용 출력
+#   msnap restore <id> <경로>  그 시점 내용으로 파일 되돌리기 (현재 내용은 먼저 새 스냅샷으로 저장)
+set -euo pipefail
+REPO=/home/ubuntu/Mallang_brain
+REF=refs/snapshots/auto
+cd "$REPO"
+
+save() {
+  local idx tree parent last_tree commit
+  idx=$(mktemp); trap 'rm -f "$idx"' RETURN
+  GIT_INDEX_FILE="$idx" git read-tree HEAD
+  GIT_INDEX_FILE="$idx" git add -A . 2>/dev/null
+  tree=$(GIT_INDEX_FILE="$idx" git write-tree)
+  parent=$(git rev-parse -q --verify "$REF" 2>/dev/null || git rev-parse HEAD)
+  last_tree=$(git rev-parse "$parent^{tree}")
+  if [ "$tree" = "$last_tree" ]; then echo "변경 없음"; return 0; fi
+  commit=$(echo "snapshot $(date '+%F %T') by ${1:-cron}" | git commit-tree "$tree" -p "$parent")
+  git update-ref "$REF" "$commit"
+  echo "저장: ${commit:0:10}"
+}
+
+case "${1:-}" in
+  save) save "${MALLANG_USER:-cron}" ;;
+  list) git log --format='%h  %ad  %s' --date=format:'%m-%d %H:%M' -n "${2:-20}" --grep='^snapshot' "$REF" 2>/dev/null || echo "스냅샷 없음" ;;
+  diff) [ $# -ge 2 ] || { echo "사용법: msnap diff <id> [경로]"; exit 1; }
+        idx=$(mktemp); GIT_INDEX_FILE="$idx" git read-tree HEAD; GIT_INDEX_FILE="$idx" git add -A . 2>/dev/null
+        now=$(GIT_INDEX_FILE="$idx" git write-tree); rm -f "$idx"
+        git diff --stat "$2" "$now" -- ${3:+"$3"}; git diff "$2" "$now" -- ${3:+"$3"} | head -300 ;;
+  show) [ $# -ge 3 ] || { echo "사용법: msnap show <id> <경로>"; exit 1; }; git show "$2:$3" ;;
+  restore)
+    [ $# -ge 3 ] || { echo "사용법: msnap restore <id> <경로>"; exit 1; }
+    save "before-restore-${MALLANG_USER:-unknown}" >/dev/null
+    git show "$2:$3" > "$3"; echo "되돌림: $3 ← $2 (직전 상태는 새 스냅샷으로 저장됨)" ;;
+  *) sed -n '2,8p' "$0"; exit 1 ;;
+esac

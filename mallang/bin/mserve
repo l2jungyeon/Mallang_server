@@ -1,0 +1,24 @@
+#!/usr/bin/env bash
+# mserve        — 내 포트($MALLANG_PORT)로 백엔드 실행. 내 파트 분석기만 실제 모델, 나머지는 Mock.
+# mserve all    — 모든 분석기 실제 모델.
+# mserve mock   — 전부 Mock.
+# 접속 확인: curl http://127.0.0.1:$MALLANG_PORT/api/v1/health
+set -euo pipefail
+REPO=/home/ubuntu/Mallang_brain
+[ -n "${MALLANG_PORT:-}" ] || { echo "MALLANG_PORT 가 없어요. 'mallang <이름>' 으로 들어오세요." >&2; exit 2; }
+case "${1:-}" in
+  all) REAL=all ;;
+  mock) REAL= ;;
+  "") case "$MALLANG_ROLE" in cdt|speech|tmt_recall) REAL="$MALLANG_ROLE" ;; *) REAL= ;; esac ;;
+  *) REAL="$1" ;;
+esac
+# backend/.env (git 제외)의 서버 설정(GUIDELINE_MODE 등)을 읽는다. 이미 export 한 값이 우선.
+if [ -f /home/ubuntu/Mallang_brain/backend/.env ]; then
+  while IFS="=" read -r k v; do
+    [[ "$k" =~ ^[A-Z][A-Z0-9_]*$ ]] && [ -z "${!k:-}" ] && export "$k=$v"
+  done < /home/ubuntu/Mallang_brain/backend/.env
+fi
+cd "$REPO"
+echo "백엔드: http://127.0.0.1:$MALLANG_PORT  (REAL_ANALYZERS=${REAL:-없음, 전부 Mock}, LLM: ${GUIDELINE_MODE:-mock})  종료: Ctrl+C"
+exec env REAL_ANALYZERS="$REAL" CDT_PRELOAD=1 GUIDELINE_MODE="${GUIDELINE_MODE:-mock}" \
+  backend/.venv/bin/python -m uvicorn backend.app.main:app --host 127.0.0.1 --port "$MALLANG_PORT" --log-level warning

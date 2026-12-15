@@ -1,0 +1,14 @@
+# 팀원 목록: 영문 이름 → 담당·포트·실명. mallang/mlock 이 읽는다.
+declare -A FULLNAME=( [chaeuk]="이채욱" [jiwoong]="김지웅" [jeongyeon]="이정연" [heesang]="이희상" )
+declare -A ROLE=( [chaeuk]="app" [jiwoong]="cdt" [jeongyeon]="speech" [heesang]="tmt_recall" )
+declare -A PORT=( [chaeuk]=8010 [jiwoong]=8020 [jeongyeon]=8030 [heesang]=8040 )
+# 접속한 SSH 키 지문 → 이름 (추정값, 실행 시 Enter 로 확인받음). pem(mallang) 키는 공용이라 추정하지 않음.
+declare -A KEYNAME=(
+  [SHA256:RPlh8+qoZ5AioITsQfAF1TC53LAEyQyVtQjy8Lag+KM]=chaeuk
+  [SHA256:JYqezuWU4d1UIhyRL6JAYdwb2CPsirTeGURMTkj06xU]=jiwoong
+  [SHA256:R/1YLvmP7Ex90pLcaZICgo2gat0OsVMjh/7jI+tNFSc]=jeongyeon
+  [SHA256:g0QH4joJvsvnkGFskmq/ag381ZJL8Q5PmXPOcGkicVc]=heesang
+)
+ORDER=(chaeuk jiwoong jeongyeon heesang)
+# 보안 그룹 SSH(22) 에 열려 있어야 하는 각자 공인 IP (공백으로 여러 개). 바뀌면 여기 고치고 이정연 에이전트가 CloudShell 명령을 만들어 준다.
+declare -A SSHIP=( [chaeuk]="<IP>" [jiwoong]="<IP> <IP>" [jeongyeon]="" [heesang]="<IP>" )

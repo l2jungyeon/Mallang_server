@@ -1,0 +1,26 @@
+#!/usr/bin/env bash
+# mallang-who — 지금 터미널의 사용자를 정해서 이름을 출력. 접속 SSH 키로 추정하고 Enter 로 확인받는다.
+# 출력은 stdout 에 이름 한 줄, 질문은 터미널(/dev/tty)로.
+TEAM=/home/ubuntu/mallang
+. "$TEAM/team.conf"
+
+guess=""
+if [ -n "${SSH_USER_AUTH:-}" ] && [ -r "$SSH_USER_AUTH" ]; then
+  fp=$(cut -d' ' -f2- "$SSH_USER_AUTH" | head -1 | ssh-keygen -lf - 2>/dev/null | awk '{print $2}')
+  guess="${KEYNAME[$fp]:-}"
+fi
+
+{
+  echo "말랑뇌 서버 — 누구세요?"
+  i=1; for n in "${ORDER[@]}"; do printf "  %d) %s\n" $i "${FULLNAME[$n]}"; i=$((i+1)); done
+  if [ -n "$guess" ]; then printf "번호 입력 (접속한 키로 보면 %s — 맞으면 그냥 Enter): " "${FULLNAME[$guess]}"
+  else printf "번호 입력: "; fi
+} > /dev/tty
+
+read -r ans < /dev/tty
+if [ -z "$ans" ] && [ -n "$guess" ]; then echo "$guess"; exit 0; fi
+case "$ans" in
+  [1-9]) n="${ORDER[$((ans-1))]:-}"; [ -n "$n" ] && { echo "$n"; exit 0; } ;;
+esac
+echo "잘못된 입력이에요. 다시 실행해 주세요." > /dev/tty
+exit 1

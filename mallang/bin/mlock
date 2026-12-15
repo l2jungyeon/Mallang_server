@@ -1,0 +1,98 @@
+#!/usr/bin/env bash
+# mlock — 공용 파일 잠금. git 없이 한 폴더를 같이 쓰므로, 남의 구역·공용 파일을 고치기 전에 잡는다.
+#   mlock claim <경로> "<이유>"   잠금 (폴더 경로면 그 아래 전체)
+#   mlock check <경로>            누가 잡고 있는지 확인 (내 것이거나 비어 있으면 exit 0)
+#   mlock release <경로>          내 잠금 해제
+#   mlock release --all           내 잠금 전부 해제
+#   mlock list                    전체 잠금 목록
+#   mlock force-release <경로>    4시간 넘은 남의 잠금 해제 (본인에게 먼저 물어보기)
+set -euo pipefail
+REPO=/home/ubuntu/Mallang_brain
+LOCKS=/home/ubuntu/mallang/locks
+STALE=$((4 * 3600))
+mkdir -p "$LOCKS"
+ME="${MALLANG_USER:-}"
+
+need_me() { [ -n "$ME" ] || { echo "MALLANG_USER 가 없어요. 먼저 'mallang <이름>' 으로 작업 공간에 들어오세요." >&2; exit 2; }; }
+
+norm() {  # 저장소 기준 상대 경로로 통일 (끝의 / 제거)
+  local p="$1"
+  case "$p" in /*) ;; *) p="$PWD/$p" ;; esac
+  p=$(realpath -m "$p")
+  # 사람별 경로(/home/ubuntu/work/<이름>/Mallang_brain, bind mount)는 공용 경로로 통일
+  case "$p" in /home/ubuntu/work/*/Mallang_brain|/home/ubuntu/work/*/Mallang_brain/*)
+    rest=${p#/home/ubuntu/work/*/Mallang_brain}; p="$REPO$rest" ;; esac
+  case "$p" in
+    "$REPO") echo "." ;;
+    "$REPO"/*) echo "${p#$REPO/}" ;;
+    *) echo "$p" ;;
+  esac
+}
+keyof() { echo "$1" | sed 's|/|__|g'; }
+age() { echo $(( $(date +%s) - $(stat -c %Y "$1") )); }
+fmt_age() { local s=$1; if [ $s -lt 3600 ]; then echo "$((s/60))분 전"; else echo "$((s/3600))시간 $(((s%3600)/60))분 전"; fi; }
+
+holder_of() {  # 경로 자체 또는 상위/하위 폴더 잠금 중 내 것이 아닌 것 출력
+  local rel="$1" f lp owner
+  for f in "$LOCKS"/*.lock; do
+    [ -e "$f" ] || continue
+    lp=$(sed -n 's/^path=//p' "$f"); owner=$(sed -n 's/^owner=//p' "$f")
+    [ "$owner" = "$ME" ] && continue
+    if [ "$lp" = "$rel" ] || [[ "$rel" == "$lp"/* ]] || [[ "$lp" == "$rel"/* ]] || [ "$lp" = "." ]; then
+      echo "$f"
+    fi
+  done
+}
+
+show() {
+  local f="$1"
+  printf "  %-45s %-10s %-14s %s\n" "$(sed -n 's/^path=//p' "$f")" "$(sed -n 's/^owner=//p' "$f")" "$(fmt_age "$(age "$f")")" "$(sed -n 's/^reason=//p' "$f")"
+}
+
+cmd="${1:-list}"; shift || true
+case "$cmd" in
+  claim)
+    need_me; [ $# -ge 1 ] || { echo "사용법: mlock claim <경로> \"<이유>\""; exit 1; }
+    rel=$(norm "$1"); reason="${2:-}"
+    hits=$(holder_of "$rel")
+    if [ -n "$hits" ]; then
+      echo "잠금 실패: 다른 사람이 잡고 있어요."; for h in $hits; do show "$h"; done
+      echo "→ 그 사람이 끝낼 때까지 기다리거나 직접 물어보세요. 억지로 고치지 마세요."
+      exit 1
+    fi
+    f="$LOCKS/$(keyof "$rel").lock"
+    printf "path=%s\nowner=%s\nreason=%s\nsince=%s\n" "$rel" "$ME" "$reason" "$(date '+%F %T')" > "$f"
+    echo "잠금: $rel ($ME) — 끝나면 mlock release $rel"
+    ;;
+  check)
+    [ $# -ge 1 ] || { echo "사용법: mlock check <경로>"; exit 1; }
+    rel=$(norm "$1"); hits=$(holder_of "$rel")
+    if [ -n "$hits" ]; then echo "사용 중:"; for h in $hits; do show "$h"; done; exit 1; fi
+    echo "비어 있음 (또는 내 잠금): $rel"
+    ;;
+  release)
+    need_me
+    if [ "${1:-}" = "--all" ]; then
+      n=0; for f in "$LOCKS"/*.lock; do [ -e "$f" ] || continue
+        [ "$(sed -n 's/^owner=//p' "$f")" = "$ME" ] && { rm -f "$f"; n=$((n+1)); }; done
+      echo "내 잠금 $n개 해제"; exit 0
+    fi
+    rel=$(norm "$1"); f="$LOCKS/$(keyof "$rel").lock"
+    [ -e "$f" ] || { echo "잠금 없음: $rel"; exit 0; }
+    [ "$(sed -n 's/^owner=//p' "$f")" = "$ME" ] || { echo "내 잠금이 아니에요:"; show "$f"; exit 1; }
+    rm -f "$f"; echo "해제: $rel"
+    ;;
+  force-release)
+    need_me; rel=$(norm "$1"); f="$LOCKS/$(keyof "$rel").lock"
+    [ -e "$f" ] || { echo "잠금 없음: $rel"; exit 0; }
+    if [ "$(age "$f")" -lt "$STALE" ]; then echo "4시간이 안 된 잠금이에요. 본인에게 물어보세요:"; show "$f"; exit 1; fi
+    show "$f"; rm -f "$f"; echo "오래된 잠금을 해제했어요 ($ME)."
+    ;;
+  list)
+    found=0
+    printf "  %-45s %-10s %-14s %s\n" "경로" "담당" "잡은 시각" "이유"
+    for f in "$LOCKS"/*.lock; do [ -e "$f" ] || continue; show "$f"; found=1; done
+    [ $found -eq 1 ] || echo "  (잠금 없음)"
+    ;;
+  *) sed -n '2,9p' "$0"; exit 1 ;;
+esac

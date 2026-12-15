@@ -1,0 +1,16 @@
+#!/usr/bin/env bash
+# VS Code Codex 확장용 래퍼. 각자 PC의 VS Code 설정에
+#   "chatgpt.cliExecutable": "/home/ubuntu/mallang/bin/codex-ext-<이름>"
+# 을 한 번 넣는다. 이름은 파일 이름(codex-ext-<이름>)에서, 없으면 연 폴더 경로에서 정한다.
+TEAM=/home/ubuntu/mallang
+n=""
+case "$(basename "$0")" in codex-ext-*) n=${0##*/codex-ext-} ;; esac
+[ -n "$n" ] || n=$("$TEAM/bin/mallang-cwd-name") || n=""
+if [ -z "${MALLANG_USER:-}" ] && [ -n "$n" ]; then
+  while IFS= read -r kv; do export "$kv"; done < <("$TEAM/bin/mallang-env" "$n")
+  "$TEAM/bin/mallang-agent-files" "$n" >/dev/null 2>&1
+fi
+# 확장에 들어 있는 codex(확장과 버전이 맞음)를 우선 쓰고, 없으면 서버에 설치된 codex
+REAL=$(ls -t /home/ubuntu/.vscode-server/extensions/openai.chatgpt-*/bin/*/codex 2>/dev/null | head -1)
+[ -x "$REAL" ] || REAL=$(type -ap codex | grep -v "^$TEAM/bin/" | head -1)
+exec "$REAL" "$@"

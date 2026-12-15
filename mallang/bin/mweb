@@ -1,0 +1,47 @@
+#!/usr/bin/env bash
+# mweb [http|mock] [all] — 앱을 웹으로 빌드해 브라우저에서 본다. Android 없이 화면·흐름 확인용.
+#   http (기본): 실제 백엔드에 연결. 내 파트 분석기는 실제 모델 (mserve 와 같은 규칙), 나머지 Mock.
+#   mock       : 앱 내부 Mock (백엔드 호출 없음).
+#   all        : (두 번째 인자) CDT·음성 실제 모델. Q5 는 이름을 적어야 켜짐.
+#   cdt,speech,tmt_recall : (두 번째 인자) 적은 분석기만 실제 모델 — 세 모델 동시 확인용.
+# LLM 가이드라인: backend/.env 의 GUIDELINE_MODE(기본 bedrock=AWS Bedrock Claude). 끄려면 GUIDELINE_MODE=mock mweb
+# 주소: http://localhost:$((MALLANG_PORT+1))  — VS Code 는 포트를 자동 전달, 터미널은 ssh -L 로 전달.
+# 웹에서는 녹음(그림 설명·의미 유창성)이 동작하지 않을 수 있다. 녹음 확인은 Android 실기기로.
+set -euo pipefail
+[ -n "${MALLANG_USER:-}" ] || { echo "MALLANG_USER 가 없어요. 사람별 폴더(/home/ubuntu/work/<이름>/Mallang_brain)의 터미널에서 실행하세요." >&2; exit 2; }
+. /etc/profile.d/mallang-tools.sh
+MODE=${1:-http}
+WPORT=$((MALLANG_PORT + 1))
+SRC=/home/ubuntu/Mallang_brain
+W=/tmp/mweb-$MALLANG_USER
+case "$MALLANG_ROLE" in cdt|speech|tmt_recall) REAL="$MALLANG_ROLE" ;; *) REAL= ;; esac
+case "${2:-}" in
+  "") ;;
+  all) REAL=all ;;
+  *) REAL="$2" ;;  # 예: mweb http cdt,speech,tmt_recall  (세 모델 동시. all 은 Q5 를 켜지 않음)
+esac
+
+echo "[1/3] 현재 코드 복사 → $W"
+mkdir -p "$W"
+rsync -a --delete --exclude build --exclude .dart_tool --exclude backend/.venv --exclude .git --exclude /web "$SRC/" "$W/"
+cd "$W"
+[ -d web ] || flutter create . --platforms web --project-name mallang_brain >/dev/null
+echo "[2/3] 웹 빌드 (약 1분, ANALYSIS_MODE=$MODE)"
+flutter build web --release --no-wasm-dry-run --dart-define=ANALYSIS_MODE="$MODE" \
+  --dart-define=API_BASE_URL="http://localhost:$WPORT" 2>&1 | grep -E "Built|Error|error" || true
+[ -f build/web/index.html ] || { echo "웹 빌드 실패"; exit 1; }
+
+# backend/.env (git 제외)의 서버 설정(GUIDELINE_MODE 등)을 읽는다. 이미 export 한 값이 우선.
+if [ -f /home/ubuntu/Mallang_brain/backend/.env ]; then
+  while IFS="=" read -r k v; do
+    [[ "$k" =~ ^[A-Z][A-Z0-9_]*$ ]] && [ -z "${!k:-}" ] && export "$k=$v"
+  done < /home/ubuntu/Mallang_brain/backend/.env
+fi
+cd "$SRC"
+echo "[3/3] 실행: http://localhost:$WPORT   (실제 모델: ${REAL:-없음}, LLM: ${GUIDELINE_MODE:-mock})   종료: Ctrl+C"
+echo "      VS Code: 하단 '포트' 탭에 $WPORT 이 자동으로 뜸 → 지구본 아이콘 클릭"
+echo "      터미널:  내 PC에서 ssh -L $WPORT:localhost:$WPORT mallangbrain-server  → 브라우저로 위 주소"
+echo "      휴대폰 모양으로 보기: 브라우저에서 F12 → Ctrl+Shift+M"
+exec env WEB_DIR="$W/build/web" REAL_ANALYZERS="$REAL" CDT_PRELOAD=1 GUIDELINE_MODE="${GUIDELINE_MODE:-mock}" \
+  backend/.venv/bin/python -m uvicorn --app-dir /home/ubuntu/mallang web_preview:app \
+  --host 127.0.0.1 --port "$WPORT" --log-level warning

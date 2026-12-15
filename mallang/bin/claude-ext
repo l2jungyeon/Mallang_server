@@ -1,0 +1,10 @@
+#!/usr/bin/env bash
+# VS Code Claude 확장용 래퍼 (서버 설정 claudeCode.claudeProcessWrapper).
+# 확장은 "claude-ext <내장 claude 경로> <인자...>" 로 부르고, 작업 폴더는 VS Code 에서 연 폴더다.
+# 연 폴더가 /home/ubuntu/work/<이름>/Mallang_brain 이면 그 사람의 로그인·규칙으로 실행한다.
+TEAM=/home/ubuntu/mallang
+if [ -z "${MALLANG_USER:-}" ] && n=$("$TEAM/bin/mallang-cwd-name"); then
+  while IFS= read -r kv; do export "$kv"; done < <("$TEAM/bin/mallang-env" "$n")
+  "$TEAM/bin/mallang-agent-files" "$n" >/dev/null 2>&1
+fi
+exec "$@"

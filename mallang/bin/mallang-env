@@ -1,0 +1,19 @@
+#!/usr/bin/env bash
+# mallang-env <이름> — 그 사람의 환경변수를 KEY=VALUE 한 줄씩 출력 (mallang·claude·codex 래퍼가 공유)
+TEAM=/home/ubuntu/mallang
+. "$TEAM/team.conf"
+N="$1"; [ -n "${PORT[$N]:-}" ] || exit 1
+P="$TEAM/people/$N"
+cat <<EOF
+MALLANG_USER=$N
+MALLANG_ROLE=${ROLE[$N]}
+MALLANG_PORT=${PORT[$N]}
+CLAUDE_CONFIG_DIR=$P/claude
+CODEX_HOME=$P/codex
+GH_CONFIG_DIR=$P/gh
+GIT_AUTHOR_NAME=${FULLNAME[$N]}
+GIT_COMMITTER_NAME=${FULLNAME[$N]}
+GIT_AUTHOR_EMAIL=$N@mallangbrain-server
+GIT_COMMITTER_EMAIL=$N@mallangbrain-server
+HISTFILE=$P/.bash_history
+EOF
